@@ -64,6 +64,32 @@ if (!fs.existsSync(EDDATA_DATA_DIR)) {
 logger.info('Loading libraries …')
 const router = require('./router')
 const cronTasks = require('./lib/cron-tasks')
+const { closeAllDatabaseConnections } = require('./lib/db')
+
+let server = null
+let tokenCronTask = null
+let shuttingDown = false
+
+function shutdown (signal) {
+  if (shuttingDown) return
+  shuttingDown = true
+  logger.info({ signal }, 'Shutting down EDData Authentication service …')
+  if (tokenCronTask) tokenCronTask.stop()
+  const finalize = () => {
+    try {
+      closeAllDatabaseConnections()
+    } catch (err) {
+      logger.error({ err }, 'Error closing auth database')
+    }
+    process.exit(0)
+  }
+  if (server) {
+    server.close(finalize)
+    setTimeout(finalize, 5000).unref()
+  } else {
+    finalize()
+  }
+}
 
 ;(async () => {
   // Start web service
@@ -74,7 +100,7 @@ const cronTasks = require('./lib/cron-tasks')
     crossOriginResourcePolicy: false,
     referrerPolicy: { policy: 'no-referrer' }
   }))
-  app.use(koaBodyParser())
+  app.use(koaBodyParser({ formLimit: '16kb', jsonLimit: '16kb', textLimit: '16kb' }))
   app.keys = new KeyGrip([SESSION_SECRET], 'sha256') // Used to sign cookies
   app.proxy = true // Proxy headers should be passed through
 
@@ -154,11 +180,11 @@ const cronTasks = require('./lib/cron-tasks')
   // Every 15 minutes check for any tokens that expire "soon" and preemptively refresh them
   // (and also at startup, in case there has been any downtime).
   cronTasks.rotateAccessTokens()
-  cron.schedule('0 */15 * * * *', () => {
+  tokenCronTask = cron.schedule('0 */15 * * * *', () => {
     cronTasks.rotateAccessTokens()
   })
 
-  app.listen(EDDATA_AUTH_LOCAL_PORT)
+  server = app.listen(EDDATA_AUTH_LOCAL_PORT)
 
   performanceMark('app-ready')
   logger.info('EDData Authentication service started!')
@@ -166,6 +192,8 @@ const cronTasks = require('./lib/cron-tasks')
   logger.info(`Startup time: ${Math.round(performance.now() - startTime)}ms`)
 })()
 
+process.on('SIGTERM', () => shutdown('SIGTERM'))
+process.on('SIGINT', () => shutdown('SIGINT'))
 process.on('exit', () => logger.info('Shutting down'))
 
 process.on('uncaughtException', (e) => {

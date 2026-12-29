@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security (1.1.2)
+- Enforced fail-fast startup in `NODE_ENV=production` when `EDDATA_SESSION_SECRET`, `EDDATA_AUTH_JWT_SECRET`, or `EDDATA_AUTH_CLIENT_ID` are missing, and removed the outdated hardcoded fallback Client ID (`lib/consts.js`).
+- Added explicit `16kb` payload size limits (`formLimit`, `jsonLimit`, `textLimit`) to `koa-bodyparser`.
+
+### Fixed (1.1.2)
+- Added `SIGTERM`/`SIGINT` graceful shutdown handling in `index.js` to stop the token rotation cron task, drain HTTP connections, and cleanly close `auth.db` (SQLite WAL).
+
+### Changed (1.1.2)
+- Moved `cross-env` to `devDependencies` and removed the obsolete manual `scripts/deploy.js`.
+
 ### Fixed (1.1.1)
 - Fixed `SyntaxError: Unexpected end of JSON input` in `router/cmdr.js` when Frontier CAPI returns `204 No Content` or an empty body (e.g. `/auth/cmdr/fleetcarrier` for Commanders without a Fleet Carrier).
 - Logged expected unauthenticated `401` checks (`No JWT found`) at `debug` level via `pino` instead of spamming full error stack traces.

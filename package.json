@@ -1,6 +1,6 @@
 {
   "name": "eddata-auth",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "description": "EDData Authentication service - Node.js 26 Edition",
   "main": "index.js",
   "scripts": {
@@ -13,7 +13,6 @@
     "backup": "node scripts/backup.js",
     "stats": "node scripts/stats/database-stats.js",
     "optimize": "node scripts/optimize.js",
-    "deploy": "node scripts/deploy.js",
     "docker:build": "docker build -t eddata-auth .",
     "docker:run": "docker compose up -d",
     "docker:logs": "docker compose logs -f",
@@ -33,7 +32,6 @@
     "@koa/router": "^15.7.2",
     "better-sqlite3": "^13.2.0",
     "byte-size": "^9.0.2",
-    "cross-env": "^10.1.0",
     "dotenv": "^17.4.2",
     "jsonwebtoken": "^9.0.3",
     "keygrip": "^1.1.0",
@@ -45,6 +43,7 @@
     "rate-limiter-flexible": "^11.10.0"
   },
   "devDependencies": {
+    "cross-env": "^10.1.0",
     "standard": "^17.1.2"
   },
   "engines": {
