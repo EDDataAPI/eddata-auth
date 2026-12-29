@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added (1.3.0)
+- Added secure Discord ↔ Frontier OAuth2 account linking (`lib/discord-links.js`, `router/discord.js`, `discord_links` & `discord_link_tokens` tables in `auth.db`) reusing the existing Frontier OAuth2 callback.
+- Added internal-only (`X-Admin-Token`) endpoints for `eddata-discord`: `POST /internal/discord/link-token`, `GET /internal/discord/:discordUserId/profile`, `GET /internal/discord/:discordUserId/fleetcarrier`, and `DELETE /internal/discord/:discordUserId`.
+
 ### Added (1.2.0)
 - Added internal-only Prometheus `/metrics` endpoint (`@prometheus-io/client`, `lib/metrics.js`) exposing default Node.js runtime metrics, HTTP request counts/latency per route, rate-limit hits, and error counters.
 

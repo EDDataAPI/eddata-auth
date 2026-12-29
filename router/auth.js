@@ -5,6 +5,7 @@ const {
   secondsSinceEpoch
 } = require('../lib/utils/auth')
 const { saveTokens } = require('../lib/cmdr')
+const { consumeLinkToken, upsertDiscordLink } = require('../lib/discord-links')
 
 const {
   AUTH_CLIENT_ID,
@@ -110,6 +111,18 @@ module.exports = (router) => {
       const jwt = createJwt({ sub: cmdrId, name: cmdrName })
 
       ctx.cookies.set('auth.jwt', jwt, JWT_COOKIE_OPTIONS)
+
+      // If this login was initiated via Discord /profile link, bind the Discord user
+      const discordLinkToken = ctx.cookies.get('auth.discordLinkToken', { signed: true })
+      if (discordLinkToken) {
+        ctx.cookies.set('auth.discordLinkToken', '', { ...COOKIE_DEFAULT_OPTIONS, maxAge: 0 })
+        const discordUserId = consumeLinkToken(discordLinkToken)
+        if (discordUserId) {
+          upsertDiscordLink(discordUserId, cmdrId, cmdrName)
+          ctx.redirect(`${AUTH_SIGNED_IN_URL}?discord=linked`)
+          return
+        }
+      }
 
       ctx.redirect(AUTH_SIGNED_IN_URL)
     } catch (e) {
