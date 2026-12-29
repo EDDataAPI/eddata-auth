@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added (1.2.0)
+- Added internal-only Prometheus `/metrics` endpoint (`@prometheus-io/client`, `lib/metrics.js`) exposing default Node.js runtime metrics, HTTP request counts/latency per route, rate-limit hits, and error counters.
+
 ### Security (1.1.2)
 - Enforced fail-fast startup in `NODE_ENV=production` when `EDDATA_SESSION_SECRET`, `EDDATA_AUTH_JWT_SECRET`, or `EDDATA_AUTH_CLIENT_ID` are missing, and removed the outdated hardcoded fallback Client ID (`lib/consts.js`).
 - Added explicit `16kb` payload size limits (`formLimit`, `jsonLimit`, `textLimit`) to `koa-bodyparser`.

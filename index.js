@@ -65,6 +65,7 @@ logger.info('Loading libraries …')
 const router = require('./router')
 const cronTasks = require('./lib/cron-tasks')
 const { closeAllDatabaseConnections } = require('./lib/db')
+const metrics = require('./lib/metrics')
 
 let server = null
 let tokenCronTask = null
@@ -104,18 +105,39 @@ function shutdown (signal) {
   app.keys = new KeyGrip([SESSION_SECRET], 'sha256') // Used to sign cookies
   app.proxy = true // Proxy headers should be passed through
 
-  // Rate limiting per client IP (skips /health for Docker/Uptime probes)
+  // Rate limiting per client IP (skips /health and internal /metrics)
   app.use(async (ctx, next) => {
-    if (ctx.path !== '/health') {
+    if (ctx.path !== '/health' && ctx.path !== '/metrics') {
       try {
         await rateLimiter.consume(ctx.ip || 'unknown')
       } catch {
+        metrics.rateLimitedTotal.inc()
         ctx.status = 429
         ctx.body = { error: 'Too many requests' }
         return
       }
     }
     await next()
+  })
+
+  // Prometheus HTTP request counter & latency histogram
+  app.use(async (ctx, next) => {
+    if (ctx.path === '/metrics') return next()
+    const endTimer = metrics.httpRequestDurationSeconds.startTimer()
+    try {
+      await next()
+    } catch (err) {
+      metrics.errorsTotal.inc()
+      throw err
+    } finally {
+      const labels = {
+        method: ctx.method,
+        route: metrics.normalizeRoute(ctx),
+        status: String(ctx.status || 500)
+      }
+      metrics.httpRequestsTotal.inc(labels)
+      endTimer(labels)
+    }
   })
 
   // Strict CORS allowlist (never reflect arbitrary origins with credentials!)
@@ -173,6 +195,18 @@ function shutdown (signal) {
       uptime: Math.round((performance.now() - startTime) / 1000),
       memory: getMemoryInfo()
     }
+  })
+
+  // Internal-only Prometheus metrics endpoint
+  router.get('/metrics', async (ctx) => {
+    if (!metrics.isInternalMetricsRequest(ctx)) {
+      ctx.status = 403
+      ctx.body = { error: 'Forbidden' }
+      return
+    }
+    ctx.set('Cache-Control', 'no-store')
+    ctx.type = metrics.register.contentType
+    ctx.body = await metrics.register.metrics()
   })
 
   app.use(router.routes()).use(router.allowedMethods())
