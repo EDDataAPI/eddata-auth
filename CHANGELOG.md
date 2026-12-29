@@ -1,0 +1,20 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Changed
+- Switched default domain and cookie domain to `eddata.app` / `.eddata.app`.
+- Migrated `Dockerfile` to multi-stage Debian 13 (`node:26-trixie-slim`) without compilers in the production image.
+- Updated GitHub Actions workflow to Node.js 26, latest action major versions, `npm audit`, and `aquasecurity/trivy-action@v0.36.0`.
+- Tuned SQLite memory pragmas (`cache_size = -16384`, `temp_store = FILE`) for 8GB RAM servers.
+- Upgraded dependencies (`better-sqlite3@^13.2.0`, `koa@^3.3.1`, `@koa/router@^15.7.2`, `byte-size@^9.0.2`, `dotenv@^17.4.2`, `node-cron@^4.7.0`).
+
+### Security
+- Fixed critical CORS origin reflection vulnerability with `Access-Control-Allow-Credentials: true` by enforcing a strict `EDDATA_ALLOWED_ORIGINS` allowlist.
+- Added HTTP security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`) and `Cache-Control: private, no-store`.
+- Resolved all 10 `npm audit` vulnerabilities (including Koa host header injection, `path-to-regexp` ReDoS, `qs` DoS, and `cross-spawn`).

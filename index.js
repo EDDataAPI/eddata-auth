@@ -26,6 +26,8 @@ console.log(`EDData Authentication v${Package.version} starting`)
 // Initialize default value for env vars before other imports
 console.log('Configuring environment …')
 const {
+  EDDATA_DOMAIN,
+  EDDATA_ALLOWED_ORIGINS,
   EDDATA_AUTH_LOCAL_PORT,
   EDDATA_DATA_DIR,
   SESSION_SECRET
@@ -84,20 +86,32 @@ const cronTasks = require('./lib/cron-tasks')
   app.keys = new KeyGrip([SESSION_SECRET], 'sha256') // Used to sign cookies
   app.proxy = true // Proxy headers should be passed through
 
+  // Strict CORS allowlist (never reflect arbitrary origins with credentials!)
+  const escapedDomain = EDDATA_DOMAIN.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const subdomainPattern = new RegExp(`^https:\\/\\/[a-z0-9-]+\\.${escapedDomain}$`)
+
   // Set default headers
   app.use(async (ctx, next) => {
     ctx.set('EDData-Auth-Version', `${Package.version}`)
+    ctx.set('Cache-Control', 'private, no-store')
+    ctx.set('X-Content-Type-Options', 'nosniff')
+    ctx.set('X-Frame-Options', 'DENY')
+    ctx.set('Referrer-Policy', 'no-referrer')
 
-    // Requests made to the Authentication service should never be cached
-    ctx.set('Cache-Control', 'private')
+    const origin = ctx.request.header.origin
+    const isAllowedOrigin = origin && (
+      EDDATA_ALLOWED_ORIGINS.includes(origin) ||
+      subdomainPattern.test(origin) ||
+      (process.env.NODE_ENV !== 'production' && /^http:\/\/localhost:\d+$/.test(origin))
+    )
 
-    // Headers required to support requests with credentials (i.e. auth tokens)
-    // while still supporting API requests from any domain
-    const origin = ctx.request.header.origin || ctx.request.header.referer || '*'
-    ctx.set('Access-Control-Allow-Origin', origin)
-    ctx.set('Access-Control-Allow-Credentials', true)
-    ctx.set('Access-Control-Allow-Headers', 'Origin, X-Requested-With, Content-Type, Accept')
-    ctx.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
+    if (isAllowedOrigin) {
+      ctx.set('Access-Control-Allow-Origin', origin)
+      ctx.set('Vary', 'Origin')
+      ctx.set('Access-Control-Allow-Credentials', 'true')
+      ctx.set('Access-Control-Allow-Headers', 'Origin, X-Requested-With, Content-Type, Accept, Authorization')
+      ctx.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
+    }
 
     // Handle OPTIONS preflight requests
     if (ctx.method === 'OPTIONS') {
@@ -106,7 +120,6 @@ const cronTasks = require('./lib/cron-tasks')
     }
 
     if (process.env.NODE_ENV !== 'development') {
-      // Enable secure cookies when behind HTTP proxy in production
       ctx.cookies.secure = true
     }
     await next()

@@ -6,45 +6,46 @@
   "scripts": {
     "start": "node index.js",
     "dev": "cross-env NODE_ENV=development node index.js",
-    "dev:local": "cross-env NODE_ENV=development ARDENT_WWW_BASE_URL=http://localhost:3000 ARDENT_AUTH_BASE_URL=http://localhost:3003/auth ARDENT_AUTH_COOKIE_DOMAIN=.localhost node index.js",
-    "test": "npm run lint",
-    "lint": "npx standard --fix",
+    "dev:local": "cross-env NODE_ENV=development EDDATA_WWW_BASE_URL=http://localhost:3000 EDDATA_AUTH_BASE_URL=http://localhost:3003/auth EDDATA_AUTH_COOKIE_DOMAIN=.localhost node index.js",
+    "test": "npm run lint && node --check index.js",
+    "lint": "npx standard",
+    "lint:fix": "npx standard --fix",
     "backup": "node scripts/backup.js",
     "stats": "node scripts/stats/database-stats.js",
     "optimize": "node scripts/optimize.js",
     "deploy": "node scripts/deploy.js",
     "docker:build": "docker build -t eddata-auth .",
-    "docker:run": "docker-compose up -d",
-    "docker:logs": "docker-compose logs -f",
-    "docker:stop": "docker-compose down"
+    "docker:run": "docker compose up -d",
+    "docker:logs": "docker compose logs -f",
+    "docker:stop": "docker compose down"
   },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/EDDataAPI/eddata-auth.git"
   },
-  "author": "EDDataAPI",
+  "author": "gOOvER",
   "license": "AGPL-3.0",
   "bugs": {
     "url": "https://github.com/EDDataAPI/eddata-auth/issues"
   },
   "homepage": "https://github.com/EDDataAPI/eddata-auth#readme",
   "dependencies": {
-    "@koa/router": "^15.2.0",
-    "better-sqlite3": "^12.6.0",
-    "byte-size": "^9.0.1",
+    "@koa/router": "^15.7.2",
+    "better-sqlite3": "^13.2.0",
+    "byte-size": "^9.0.2",
     "cross-env": "^10.1.0",
-    "dotenv": "^17.2.3",
+    "dotenv": "^17.4.2",
     "jsonwebtoken": "^9.0.3",
     "keygrip": "^1.1.0",
-    "koa": "^3.1.1",
+    "koa": "^3.3.1",
     "koa-bodyparser": "^4.4.1",
-    "node-cron": "^4.2.1"
+    "node-cron": "^4.7.0"
   },
   "devDependencies": {
     "standard": "^17.1.2"
   },
   "engines": {
     "npm": ">=10.8.0",
-    "node": ">=24.11.0"
+    "node": ">=24.0.0"
   }
 }

@@ -14,6 +14,8 @@ services:
       - NODE_ENV=production
       - EDDATA_AUTH_LOCAL_PORT=3003
       - EDDATA_DATA_DIR=/app/eddata-data
+      - EDDATA_DOMAIN=${EDDATA_DOMAIN:-eddata.app}
+      - NODE_OPTIONS=--max-old-space-size=256
       # Required secrets - set via Dokploy environment variables:
       # - EDDATA_SESSION_SECRET
       # - EDDATA_AUTH_JWT_SECRET
@@ -39,7 +41,7 @@ services:
       
       # Traefik labels for reverse proxy
       - "traefik.enable=true"
-      - "traefik.http.routers.eddata-auth.rule=Host(`auth.eddata.dev`)"
+      - "traefik.http.routers.eddata-auth.rule=Host(`auth.eddata.app`)"
       - "traefik.http.routers.eddata-auth.entrypoints=websecure"
       - "traefik.http.routers.eddata-auth.tls=true"
       - "traefik.http.routers.eddata-auth.tls.certresolver=letsencrypt"
