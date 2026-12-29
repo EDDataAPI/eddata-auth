@@ -1,30 +1,10 @@
 const Package = require('./package.json')
+const logger = require('./lib/logger')
 
-// Prepend timestamp (HH:MM:SS) to all console output for better logging
-const _origConsole = {
-  log: console.log.bind(console),
-  info: console.info.bind(console),
-  warn: console.warn.bind(console),
-  error: console.error.bind(console),
-  debug: console.debug ? console.debug.bind(console) : console.log.bind(console)
-}
-const _ts = () => new Date().toTimeString().substr(0, 8)
-for (const level of ['log', 'info', 'warn', 'error', 'debug']) {
-  console[level] = (...args) => {
-    const prefix = `[${_ts()}]`
-    if (args.length > 0 && typeof args[0] === 'string') {
-      args[0] = `${prefix} ${args[0]}`
-      _origConsole[level](...args)
-    } else {
-      _origConsole[level](prefix, ...args)
-    }
-  }
-}
-
-console.log(`EDData Authentication v${Package.version} starting`)
+logger.info(`EDData Authentication v${Package.version} starting`)
 
 // Initialize default value for env vars before other imports
-console.log('Configuring environment …')
+logger.info('Configuring environment …')
 const {
   EDDATA_DOMAIN,
   EDDATA_ALLOWED_ORIGINS,
@@ -33,13 +13,20 @@ const {
   SESSION_SECRET
 } = require('./lib/consts')
 
-console.log('Loading dependencies …')
+logger.info('Loading dependencies …')
 const process = require('process')
 const fs = require('fs')
 const Koa = require('koa')
 const koaBodyParser = require('koa-bodyparser')
+const helmet = require('koa-helmet')
+const { RateLimiterMemory } = require('rate-limiter-flexible')
 const KeyGrip = require('keygrip')
 const cron = require('node-cron')
+
+const rateLimiter = new RateLimiterMemory({
+  points: 60,
+  duration: 60
+})
 
 // Node.js 24 Performance API
 const startTime = performance.now()
@@ -64,27 +51,46 @@ function getMemoryInfo () {
 
 performanceMark('app-start')
 
-console.log('Ensuring required directories exist …')
+logger.info('Ensuring required directories exist …')
 if (!fs.existsSync(EDDATA_DATA_DIR)) {
   try {
     fs.mkdirSync(EDDATA_DATA_DIR, { recursive: true })
-    console.log(`Created directory: ${EDDATA_DATA_DIR}`)
+    logger.info(`Created directory: ${EDDATA_DATA_DIR}`)
   } catch (error) {
-    console.error(`Failed to create directory ${EDDATA_DATA_DIR}:`, error.message)
+    logger.error({ err: error }, `Failed to create directory ${EDDATA_DATA_DIR}`)
   }
 }
 
-console.log('Loading libraries …')
+logger.info('Loading libraries …')
 const router = require('./router')
 const cronTasks = require('./lib/cron-tasks')
 
 ;(async () => {
   // Start web service
-  console.log('Starting EDData Authentication service')
+  logger.info('Starting EDData Authentication service')
   const app = new Koa()
+  app.use(helmet({
+    contentSecurityPolicy: false,
+    crossOriginResourcePolicy: false,
+    referrerPolicy: { policy: 'no-referrer' }
+  }))
   app.use(koaBodyParser())
   app.keys = new KeyGrip([SESSION_SECRET], 'sha256') // Used to sign cookies
   app.proxy = true // Proxy headers should be passed through
+
+  // Rate limiting per client IP (skips /health for Docker/Uptime probes)
+  app.use(async (ctx, next) => {
+    if (ctx.path !== '/health') {
+      try {
+        await rateLimiter.consume(ctx.ip || 'unknown')
+      } catch {
+        ctx.status = 429
+        ctx.body = { error: 'Too many requests' }
+        return
+      }
+    }
+    await next()
+  })
 
   // Strict CORS allowlist (never reflect arbitrary origins with credentials!)
   const escapedDomain = EDDATA_DOMAIN.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -94,9 +100,6 @@ const cronTasks = require('./lib/cron-tasks')
   app.use(async (ctx, next) => {
     ctx.set('EDData-Auth-Version', `${Package.version}`)
     ctx.set('Cache-Control', 'private, no-store')
-    ctx.set('X-Content-Type-Options', 'nosniff')
-    ctx.set('X-Frame-Options', 'DENY')
-    ctx.set('Referrer-Policy', 'no-referrer')
 
     const origin = ctx.request.header.origin
     const isAllowedOrigin = origin && (
@@ -158,19 +161,19 @@ const cronTasks = require('./lib/cron-tasks')
   app.listen(EDDATA_AUTH_LOCAL_PORT)
 
   performanceMark('app-ready')
-  console.log('EDData Authentication service started!')
-  console.log(`Listening on port ${EDDATA_AUTH_LOCAL_PORT}`)
-  console.log(`Startup time: ${Math.round(performance.now() - startTime)}ms`)
+  logger.info('EDData Authentication service started!')
+  logger.info(`Listening on port ${EDDATA_AUTH_LOCAL_PORT}`)
+  logger.info(`Startup time: ${Math.round(performance.now() - startTime)}ms`)
 })()
 
-process.on('exit', () => console.log('Shutting down'))
+process.on('exit', () => logger.info('Shutting down'))
 
 process.on('uncaughtException', (e) => {
-  console.error('Uncaught exception:', e)
+  logger.error({ err: e }, 'Uncaught exception')
   process.exit(1)
 })
 
 process.on('unhandledRejection', (reason, promise) => {
-  console.error('Unhandled Rejection at:', promise, 'reason:', reason)
+  logger.error({ reason, promise }, 'Unhandled Rejection')
   process.exit(1)
 })

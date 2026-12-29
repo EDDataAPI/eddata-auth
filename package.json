@@ -1,7 +1,7 @@
 {
   "name": "eddata-auth",
-  "version": "1.0.1",
-  "description": "EDData Authentication service - Node.js 24 Edition",
+  "version": "1.1.0",
+  "description": "EDData Authentication service - Node.js 26 Edition",
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
@@ -39,7 +39,10 @@
     "keygrip": "^1.1.0",
     "koa": "^3.3.1",
     "koa-bodyparser": "^4.4.1",
-    "node-cron": "^4.7.0"
+    "koa-helmet": "^9.0.0",
+    "node-cron": "^4.7.0",
+    "pino": "^10.4.0",
+    "rate-limiter-flexible": "^11.10.0"
   },
   "devDependencies": {
     "standard": "^17.1.2"

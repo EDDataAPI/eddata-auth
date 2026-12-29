@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed (1.1.0)
+- Replaced custom `console` timestamp monkey-patching with `pino` structured logging (`lib/logger.js`).
+- Replaced manual HTTP security headers with `koa-helmet` and added per-IP rate limiting via `rate-limiter-flexible` (`RateLimiterMemory`).
+- Replaced custom `lib/form-data.js` encoder with built-in `URLSearchParams` in `lib/cmdr.js` and `router/auth.js`.
+- Removed duplicate error-handling block in `lib/cmdr.js`.
+
 ### Changed
 - Switched default domain and cookie domain to `eddata.app` / `.eddata.app`.
 - Migrated `Dockerfile` to multi-stage Debian 13 (`node:26-trixie-slim`) without compilers in the production image.

@@ -4,7 +4,6 @@ const {
   generateUrlSafeBase64ByteString,
   secondsSinceEpoch
 } = require('../lib/utils/auth')
-const formData = require('../lib/form-data')
 const { saveTokens } = require('../lib/cmdr')
 
 const {
@@ -52,7 +51,7 @@ module.exports = (router) => {
       const response = await fetch('https://auth.frontierstore.net/token', {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: formData({
+        body: new URLSearchParams({
           client_id: AUTH_CLIENT_ID,
           redirect_uri: AUTH_CALLBACK_URL,
           grant_type: 'authorization_code',
