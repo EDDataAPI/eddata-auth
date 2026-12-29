@@ -5,7 +5,7 @@
 
 Authentication service for EDData - providing secure OAuth integration with Frontier Developments' Elite Dangerous API.
 
-**Production Domain:** `https://auth.eddata.dev`
+**Production Domain:** `https://auth.eddata.app`
 
 ## 🚀 What's New in v3.0
 
