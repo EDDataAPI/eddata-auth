@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed (1.1.1)
+- Fixed `SyntaxError: Unexpected end of JSON input` in `router/cmdr.js` when Frontier CAPI returns `204 No Content` or an empty body (e.g. `/auth/cmdr/fleetcarrier` for Commanders without a Fleet Carrier).
+- Logged expected unauthenticated `401` checks (`No JWT found`) at `debug` level via `pino` instead of spamming full error stack traces.
+- Added `AbortSignal.timeout(15000)` to Frontier CAPI requests in `router/cmdr.js`.
+
 ### Changed (1.1.0)
 - Replaced custom `console` timestamp monkey-patching with `pino` structured logging (`lib/logger.js`).
 - Replaced manual HTTP security headers with `koa-helmet` and added per-IP rate limiting via `rate-limiter-flexible` (`RateLimiterMemory`).

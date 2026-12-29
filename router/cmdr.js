@@ -1,6 +1,7 @@
 const { getAccessToken, getCache, setCache, deleteCache } = require('../lib/cmdr')
 const { verifyJwt } = require('../lib/jwt')
 const { FRONTIER_API_BASE_URL } = require('../lib/consts')
+const logger = require('../lib/logger')
 
 const CAPI_ENDPOINTS = [
   'profile',
@@ -12,9 +13,37 @@ const CAPI_ENDPOINTS = [
   'visitedstars'
 ]
 
+const CAPI_TIMEOUT_MS = 15000
+
+function isUnauthorizedError (e) {
+  return Boolean(
+    e && (
+      e.name === 'JsonWebTokenError' ||
+      e.name === 'TokenExpiredError' ||
+      (e.message && (e.message.includes('JWT') || e.message.includes('signed in')))
+    )
+  )
+}
+
+function handleRouteError (ctx, routeLabel, e) {
+  if (isUnauthorizedError(e)) {
+    logger.debug({ route: routeLabel, reason: e.message }, 'Unauthenticated request')
+    ctx.status = 401
+    ctx.body = { error: 'Unauthorized', message: e.message }
+    return
+  }
+  logger.error({ err: e, route: routeLabel }, `Error in ${routeLabel}`)
+  ctx.status = 500
+  ctx.body = {
+    error: 'Frontier API request failed',
+    message: e?.toString(),
+    stack: process.env.NODE_ENV === 'development' ? e?.stack : undefined
+  }
+}
+
 module.exports = (router) => {
   // The root endpoint lists all the other endpoints supported by Frontier's API
-  router.get('/auth/cmdr', async (ctx, next) => {
+  router.get('/auth/cmdr', async (ctx) => {
     try {
       const jwtPayload = await verifyJwt(ctx)
       const accessToken = await getAccessToken(jwtPayload.sub)
@@ -24,53 +53,33 @@ module.exports = (router) => {
         return
       }
       const response = await fetch(FRONTIER_API_BASE_URL, {
-        headers: { Authorization: `Bearer ${accessToken}` }
+        headers: { Authorization: `Bearer ${accessToken}` },
+        signal: AbortSignal.timeout(CAPI_TIMEOUT_MS)
       })
       if (!response.ok) {
         ctx.status = response.status
         ctx.body = { error: 'Frontier API request failed', status: response.status }
         return
       }
-      ctx.body = await response.json()
+      const text = await response.text()
+      ctx.body = text.trim() ? JSON.parse(text) : {}
     } catch (e) {
-      console.error('Error in /auth/cmdr:', e)
-      if (e.message && (e.message.includes('JWT') || e.message.includes('signed in'))) {
-        ctx.status = 401
-        ctx.body = { error: 'Unauthorized', message: e.message }
-      } else {
-        ctx.status = 500
-        ctx.body = {
-          error: 'Frontier API request failed',
-          message: e?.toString(),
-          stack: process.env.NODE_ENV === 'development' ? e?.stack : undefined
-        }
-      }
+      handleRouteError(ctx, '/auth/cmdr', e)
     }
   })
 
-  router.post('/auth/cmdr/delete', async (ctx, next) => {
+  router.post('/auth/cmdr/delete', async (ctx) => {
     try {
       const jwtPayload = await verifyJwt(ctx)
       const cmdrId = jwtPayload.sub
       deleteCache(cmdrId)
       ctx.body = { success: true }
     } catch (e) {
-      console.error('Error in /auth/cmdr/delete:', e)
-      if (e.message && (e.message.includes('JWT') || e.message.includes('signed in'))) {
-        ctx.status = 401
-        ctx.body = { error: 'Unauthorized', message: e.message }
-      } else {
-        ctx.status = 500
-        ctx.body = {
-          error: 'Delete API request failed',
-          message: e?.toString(),
-          stack: process.env.NODE_ENV === 'development' ? e?.stack : undefined
-        }
-      }
+      handleRouteError(ctx, '/auth/cmdr/delete', e)
     }
   })
 
-  router.get('/auth/cmdr/:endpoint', async (ctx, next) => {
+  router.get('/auth/cmdr/:endpoint', async (ctx) => {
     try {
       const { endpoint } = ctx.params
 
@@ -99,8 +108,14 @@ module.exports = (router) => {
           return
         }
         const response = await fetch(`${FRONTIER_API_BASE_URL}/${endpoint}`, {
-          headers: { Authorization: `Bearer ${accessToken}` }
+          headers: { Authorization: `Bearer ${accessToken}` },
+          signal: AbortSignal.timeout(CAPI_TIMEOUT_MS)
         })
+        if (response.status === 204) {
+          ctx.status = 404
+          ctx.body = { error: 'No data available from Frontier API' }
+          return
+        }
         if (!response.ok) {
           ctx.status = response.status
           ctx.body = { error: 'Frontier API request failed', status: response.status }
@@ -114,7 +129,13 @@ module.exports = (router) => {
           responseData = Buffer.from(buffer)
           ctx.set('Content-Type', 'application/gzip')
         } else {
-          responseData = await response.json()
+          const text = await response.text()
+          if (!text.trim()) {
+            ctx.status = 404
+            ctx.body = { error: 'No data available from Frontier API' }
+            return
+          }
+          responseData = JSON.parse(text)
         }
         // Add response to CAPI cache (don't cache visitedstars due to size)
         if (endpoint !== 'visitedstars') {
@@ -124,22 +145,11 @@ module.exports = (router) => {
 
       ctx.body = responseData
     } catch (e) {
-      console.error(`Error in /auth/cmdr/${ctx.params.endpoint}:`, e)
-      if (e.message && (e.message.includes('JWT') || e.message.includes('signed in'))) {
-        ctx.status = 401
-        ctx.body = { error: 'Unauthorized', message: e.message }
-      } else {
-        ctx.status = 500
-        ctx.body = {
-          error: 'Frontier API request failed',
-          message: e?.toString(),
-          stack: process.env.NODE_ENV === 'development' ? e?.stack : undefined
-        }
-      }
+      handleRouteError(ctx, `/auth/cmdr/${ctx.params.endpoint}`, e)
     }
   })
 
-  router.get('/auth/cmdr/journal/:year/:month/:day', async (ctx, next) => {
+  router.get('/auth/cmdr/journal/:year/:month/:day', async (ctx) => {
     try {
       const jwtPayload = await verifyJwt(ctx)
       const accessToken = await getAccessToken(jwtPayload.sub)
@@ -150,7 +160,8 @@ module.exports = (router) => {
       }
       const { year, month, day } = ctx.params
       const response = await fetch(`${FRONTIER_API_BASE_URL}/journal/${year}/${month}/${day}`, {
-        headers: { Authorization: `Bearer ${accessToken}` }
+        headers: { Authorization: `Bearer ${accessToken}` },
+        signal: AbortSignal.timeout(CAPI_TIMEOUT_MS)
       })
       if (!response.ok) {
         ctx.status = response.status
@@ -159,18 +170,7 @@ module.exports = (router) => {
       }
       ctx.body = await response.text()
     } catch (e) {
-      console.error('Error in /auth/cmdr/journal:', e)
-      if (e.message && (e.message.includes('JWT') || e.message.includes('signed in'))) {
-        ctx.status = 401
-        ctx.body = { error: 'Unauthorized', message: e.message }
-      } else {
-        ctx.status = 500
-        ctx.body = {
-          error: 'Frontier API request failed',
-          message: e?.toString(),
-          stack: process.env.NODE_ENV === 'development' ? e?.stack : undefined
-        }
-      }
+      handleRouteError(ctx, '/auth/cmdr/journal', e)
     }
   })
 }
