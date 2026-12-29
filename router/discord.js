@@ -143,6 +143,19 @@ module.exports = (router) => {
       }
 
       const p = capi.data
+      let squadronDetails = null
+      if (p.squadron?.name) {
+        const sq = await fetchCapiForCmdr(link.cmdrId, 'squadron').catch(() => null)
+        squadronDetails = {
+          name: sq?.data?.name || p.squadron.name,
+          tag: sq?.data?.tag || p.squadron.tag || null,
+          rank: p.squadron.rank || null,
+          powerName: sq?.data?.powerName || null,
+          memberCount: sq?.data?.memberCount ?? null,
+          homeSystem: sq?.data?.factionHomeSystemName || null
+        }
+      }
+
       ctx.body = {
         linked: true,
         cmdrId: link.cmdrId,
@@ -154,6 +167,7 @@ module.exports = (router) => {
         ship: p.ship?.name || null,
         shipName: p.ship?.shipName || null,
         shipIdent: p.ship?.shipID || null,
+        squadron: squadronDetails,
         linkedAt: link.linkedAt
       }
     } catch (err) {
