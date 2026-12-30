@@ -1,6 +1,8 @@
 # Multi-stage build on Debian 13 (Trixie) with Node.js 26
 FROM node:26-trixie-slim AS builder
 
+ENV npm_config_update_notifier=false
+
 RUN apt-get update && apt-get install -y --no-install-recommends \
     python3 \
     make \

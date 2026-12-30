@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed (1.4.0) — Node.js 26 Modernization & Cleanup
 - Replaced `dotenv` with native Node.js 26 `process.loadEnvFile()` in `lib/consts.js`.
 - Modernized `scripts/optimize.js` to run non-blocking `wal_checkpoint(TRUNCATE)` + `PRAGMA optimize` + `ANALYZE` instead of full blocking `VACUUM`.
-- Optimized `Dockerfile` to install production dependencies directly (`npm ci --omit=dev`) and run `CMD ["node", "index.js"]`; bumped `engines.node` to `>=26.0.0`.
+- Optimized `Dockerfile` to install production dependencies directly (`npm ci --omit=dev`) and run `CMD ["node", "index.js"]`; bumped `engines.node` to `>=26.0.0` and set `ENV npm_config_update_notifier=false` to keep Docker build logs clean.
 
 ### Added (1.3.1)
 - Included live Frontier CAPI Squadron details (`name`, `tag`, `rank`, `powerName`, `memberCount`, `homeSystem`) in `GET /internal/discord/:discordUserId/profile`.
