@@ -12,17 +12,14 @@ const { authDb } = require('../lib/db')
   console.log('Starting database optimization...')
 
   try {
-    // Vacuum the database to reclaim space
-    console.log('Running VACUUM...')
-    authDb.prepare('VACUUM').run()
+    // Non-blocking WAL checkpoint + query planner optimization
+    console.log('Running WAL checkpoint (TRUNCATE)...')
+    authDb.pragma('wal_checkpoint(TRUNCATE)')
 
-    // Analyze tables for better query planning
-    console.log('Running ANALYZE...')
-    authDb.prepare('ANALYZE').run()
-
-    // Optimize database
-    console.log('Running PRAGMA optimize...')
+    console.log('Running PRAGMA optimize & ANALYZE...')
     authDb.pragma('optimize')
+    authDb.pragma('analysis_limit = 1000')
+    authDb.exec('ANALYZE')
 
     console.log('✓ Database optimization complete')
     console.timeEnd('Database optimization')

@@ -11,8 +11,7 @@ WORKDIR /app
 
 COPY package*.json ./
 
-RUN npm ci --include=dev && \
-    npm prune --omit=dev && \
+RUN npm ci --omit=dev && \
     npm cache clean --force
 
 # Production stage (no compilers or build tools)
@@ -49,4 +48,4 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
         req.on('timeout', () => { req.destroy(); process.exit(1); }); \
         req.end();" || exit 1
 
-CMD ["npm", "start"]
+CMD ["node", "index.js"]
