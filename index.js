@@ -161,7 +161,7 @@ function shutdown (signal) {
       ctx.set('Vary', 'Origin')
       ctx.set('Access-Control-Allow-Credentials', 'true')
       ctx.set('Access-Control-Allow-Headers', 'Origin, X-Requested-With, Content-Type, Accept, Authorization')
-      ctx.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
+      ctx.set('Access-Control-Allow-Methods', 'GET, POST, PUT, OPTIONS')
     }
 
     // Handle OPTIONS preflight requests

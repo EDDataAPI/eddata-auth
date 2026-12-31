@@ -1,6 +1,6 @@
 {
   "name": "eddata-auth",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "EDData Authentication service - Node.js 26 Edition",
   "main": "index.js",
   "scripts": {

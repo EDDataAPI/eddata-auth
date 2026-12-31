@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added (1.5.0) — Server-Side Commander Preferences Sync
+- Added `user_preferences` table in `auth.db` (`lib/db/auth-db.js`) and authenticated `GET /auth/preferences` + `PUT /auth/preferences` endpoints (`router/preferences.js`) so signed-in Commanders can persist their HUD theme, default system, landing pad preference, Fleet Carrier toggle, and sound settings across devices.
+- Enabled `PUT` in `Access-Control-Allow-Methods` for allowlisted origins in `index.js`.
+
 ### Security (1.4.1)
 - Added `SECURITY.md` and `.github/dependabot.yml` (npm, docker, github-actions).
 - Hardened production `Dockerfile` (`apt-get upgrade -y` and stripped unused global `npm`/`corepack`/`yarn` binaries from the runtime stage to eliminate bundled `node-tar`/`glob`/`minimatch` Trivy CVEs).
