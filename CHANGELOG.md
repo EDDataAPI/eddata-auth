@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security & Fixed (1.6.0) — Deep Audit OAuth, Cookie & Session Hardening
+- **CRITICAL Signed Cookie Verification (`router/auth.js`, `lib/jwt.js`):** Passed `{ signed: true }` to all `ctx.cookies.get()` calls (`auth.state`, `auth.codeVerifier`, `auth.csrfToken`, `auth.jwt`) so Koa actually verifies KeyGrip HMAC signatures.
+- **CRITICAL OAuth State & CSRF Bypass Fix (`router/auth.js`):** Replaced raw `!==` checks with non-empty `crypto.timingSafeEqual` comparison (preventing `undefined === undefined` bypasses), added 10-minute TTL on `auth.state`/`auth.codeVerifier`, cleared both cookies in `finally` to prevent replay, used `URLSearchParams` for Frontier redirects, and stopped leaking raw error details in redirect query params.
+- **CSRF & Journal Path Injection Fix (`lib/consts.js`, `router/cmdr.js`, `lib/jwt.js`):** Changed cookies from `sameSite: 'none'` to `sameSite: 'lax'` (`secure: isProduction`), pinned JWT `HS256` algorithm and throttled cookie re-signing to once per 24h, and strictly validated `:year/:month/:day` in `/auth/cmdr/journal/:year/:month/:day`.
+- **Session Reliability & DB Cleanup (`lib/cmdr.js`, `lib/cron-tasks.js`, `lib/metrics.js`):** Stopped `rotateAccessTokens()` from permanently deleting active user sessions on transient Frontier 5xx/418/timeout errors (deletes only on `invalid_token`/`invalid_grant`/400/401), added `AbortSignal.timeout(15000)` to all Frontier OAuth fetches, added an in-flight mutex + periodic cleanup of expired `cache` and `discord_link_tokens` rows, and hardened `/metrics` with private/loopback socket IP verification.
+
 ### Fixed (1.5.2)
 - Returned `200 { authenticated: false, preferences: null }` from `GET /auth/preferences` for unauthenticated guests instead of `401 Unauthorized`, eliminating console network errors on guest page loads (`PUT /auth/preferences` still strictly requires authentication).
 

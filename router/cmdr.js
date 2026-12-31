@@ -159,6 +159,13 @@ module.exports = (router) => {
         return
       }
       const { year, month, day } = ctx.params
+      const m = Number(month)
+      const d = Number(day)
+      if (!/^\d{4}$/.test(year) || !/^\d{1,2}$/.test(month) || !/^\d{1,2}$/.test(day) || m < 1 || m > 12 || d < 1 || d > 31) {
+        ctx.status = 400
+        ctx.body = { error: 'Invalid journal date parameters' }
+        return
+      }
       const response = await fetch(`${FRONTIER_API_BASE_URL}/journal/${year}/${month}/${day}`, {
         headers: { Authorization: `Bearer ${accessToken}` },
         signal: AbortSignal.timeout(CAPI_TIMEOUT_MS)

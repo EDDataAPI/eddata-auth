@@ -1,3 +1,4 @@
+const crypto = require('node:crypto')
 const { createJwt } = require('../lib/jwt')
 const {
   generateCodeVerifierAndChallenge,
@@ -6,6 +7,7 @@ const {
 } = require('../lib/utils/auth')
 const { saveTokens } = require('../lib/cmdr')
 const { consumeLinkToken, upsertDiscordLink } = require('../lib/discord-links')
+const logger = require('../lib/logger')
 
 const {
   AUTH_CLIENT_ID,
@@ -18,40 +20,64 @@ const {
   FRONTIER_API_BASE_URL
 } = require('../lib/consts')
 
+const OAUTH_STATE_COOKIE_OPTIONS = {
+  ...COOKIE_DEFAULT_OPTIONS,
+  maxAge: 10 * 60 * 1000 // 10 minutes
+}
+const OAUTH_FETCH_TIMEOUT_MS = 15000
+
+function timingSafeEqualStrings (a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || a.length === 0 || b.length === 0) {
+    return false
+  }
+  const bufA = Buffer.from(a, 'utf8')
+  const bufB = Buffer.from(b, 'utf8')
+  if (bufA.length !== bufB.length) return false
+  return crypto.timingSafeEqual(bufA, bufB)
+}
+
 module.exports = (router) => {
-  router.get('/auth/signin', async (ctx, next) => {
+  router.get('/auth/signin', async (ctx) => {
     const state = generateUrlSafeBase64ByteString()
     const { codeVerifier, codeChallenge } = generateCodeVerifierAndChallenge()
 
-    // These are re-geneated for every sign in attempt to avoid possibility of
-    // reuse of stale tokens after a failed / previous login attempt
-    ctx.cookies.set('auth.state', state, COOKIE_DEFAULT_OPTIONS)
-    ctx.cookies.set('auth.codeVerifier', codeVerifier, COOKIE_DEFAULT_OPTIONS)
+    // Re-generated on every sign-in attempt with short 10-minute TTL
+    ctx.cookies.set('auth.state', state, OAUTH_STATE_COOKIE_OPTIONS)
+    ctx.cookies.set('auth.codeVerifier', codeVerifier, OAUTH_STATE_COOKIE_OPTIONS)
 
-    const url = 'https://auth.frontierstore.net/auth?audience=frontier&scope=auth%20capi' +
-      '&response_type=code' +
-      `&client_id=${AUTH_CLIENT_ID}` +
-      `&code_challenge=${codeChallenge}` +
-      '&code_challenge_method=S256' +
-      `&state=${state}` +
-      `&redirect_uri=${AUTH_CALLBACK_URL}`
+    const params = new URLSearchParams({
+      audience: 'frontier',
+      scope: 'auth capi',
+      response_type: 'code',
+      client_id: AUTH_CLIENT_ID,
+      code_challenge: codeChallenge,
+      code_challenge_method: 'S256',
+      state,
+      redirect_uri: AUTH_CALLBACK_URL
+    })
 
-    ctx.redirect(url)
+    ctx.redirect(`https://auth.frontierstore.net/auth?${params.toString()}`)
   })
 
   // Support both /callback and /auth/callback for compatibility
-  const handleCallback = async (ctx, next) => {
+  const handleCallback = async (ctx) => {
     const { code, state } = ctx.query
-    const stateFromCookie = ctx.cookies.get('auth.state')
-    const codeVerifier = ctx.cookies.get('auth.codeVerifier')
+    const stateFromCookie = ctx.cookies.get('auth.state', { signed: true })
+    const codeVerifier = ctx.cookies.get('auth.codeVerifier', { signed: true })
 
     try {
-      if (stateFromCookie !== state) throw new Error('Callback state check failed')
+      if (!timingSafeEqualStrings(stateFromCookie, state)) {
+        throw new Error('Callback state check failed')
+      }
+      if (typeof code !== 'string' || !code || typeof codeVerifier !== 'string' || !codeVerifier) {
+        throw new Error('Missing OAuth authorization code or PKCE verifier')
+      }
 
-      // Request tokens from fdev
+      // Request tokens from Frontier
       const response = await fetch('https://auth.frontierstore.net/token', {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        signal: AbortSignal.timeout(OAUTH_FETCH_TIMEOUT_MS),
         body: new URLSearchParams({
           client_id: AUTH_CLIENT_ID,
           redirect_uri: AUTH_CALLBACK_URL,
@@ -79,7 +105,10 @@ module.exports = (router) => {
       // Use Access Token to get Cmdr ID (required to sign in)
       const frontierApiResponse = await fetch(
         `${FRONTIER_API_BASE_URL}/profile`,
-        { headers: { Authorization: `Bearer ${accessToken}` } }
+        {
+          headers: { Authorization: `Bearer ${accessToken}` },
+          signal: AbortSignal.timeout(OAUTH_FETCH_TIMEOUT_MS)
+        }
       )
 
       if (frontierApiResponse.status === 418) {
@@ -99,22 +128,12 @@ module.exports = (router) => {
         throw new Error('Invalid profile response: missing commander data')
       }
 
-      // Ensure cmdrId is always treated as a string and not a number
       const cmdrId = String(profile.commander.id)
       const cmdrName = profile.commander.name
 
-      // Save Commander ID and tokens to database
-      //
-      // This will, by design, overwite older credentials associated
-      // with the same Commander ID, as Frontier's Oauth implementation
-      // does not seem to fully support an account maintaining
-      // concurrent sessions with the same third party Oauth client.
       saveTokens(cmdrId, accessToken, refreshToken, expiresAt)
 
-      // Create JWT which will can be used to look up tokens
-      // from the database to make API requests in future
       const jwt = createJwt({ sub: cmdrId, name: cmdrName })
-
       ctx.cookies.set('auth.jwt', jwt, JWT_COOKIE_OPTIONS)
 
       // If this login was initiated via Discord /profile link, bind the Discord user
@@ -131,20 +150,20 @@ module.exports = (router) => {
 
       ctx.redirect(AUTH_SIGNED_IN_URL)
     } catch (e) {
-      console.error('OAuth callback error:', e)
-      ctx.redirect(`${AUTH_ERROR_URL}?error=${encodeURIComponent(e?.toString())}`)
+      logger.error({ err: e }, 'OAuth callback error')
+      ctx.redirect(`${AUTH_ERROR_URL}?error=auth_failed`)
+    } finally {
+      // Always clear one-time OAuth state & PKCE cookies to prevent replay
+      ctx.cookies.set('auth.state', null, COOKIE_DEFAULT_OPTIONS)
+      ctx.cookies.set('auth.codeVerifier', null, COOKIE_DEFAULT_OPTIONS)
     }
   }
 
   router.get('/callback', handleCallback)
   router.get('/auth/callback', handleCallback)
 
-  // This is a really simple CSRF implementation, but this is very low stakes as
-  // both the Ardent REST API and the Frontier REST API are read only and the
-  // JWT is stored in an HTTP only cookie; this is only intended as simple
-  // protection against being forceably signed out.
-  router.get('/auth/csrftoken', async (ctx, next) => {
-    let csrfToken = ctx.cookies.get('auth.csrfToken')
+  router.get('/auth/csrftoken', async (ctx) => {
+    let csrfToken = ctx.cookies.get('auth.csrfToken', { signed: true })
     if (!csrfToken) {
       csrfToken = generateUrlSafeBase64ByteString()
       ctx.cookies.set('auth.csrfToken', csrfToken, COOKIE_DEFAULT_OPTIONS)
@@ -152,19 +171,21 @@ module.exports = (router) => {
     ctx.body = { csrfToken }
   })
 
-  router.post('/auth/signout', async (ctx, next) => {
-    const { csrfToken } = ctx.request.body
+  router.post('/auth/signout', async (ctx) => {
+    const csrfToken = ctx.request.body?.csrfToken
     try {
-      const csrfTokenFromCookie = ctx.cookies.get('auth.csrfToken')
-      if (csrfToken !== csrfTokenFromCookie) throw new Error('CSRF token validation failed')
-      // Matching options (other than expiry) are required for cookies to be unset
+      const csrfTokenFromCookie = ctx.cookies.get('auth.csrfToken', { signed: true })
+      if (!timingSafeEqualStrings(csrfToken, csrfTokenFromCookie)) {
+        throw new Error('CSRF token validation failed')
+      }
       ctx.cookies.set('auth.jwt', null, COOKIE_DEFAULT_OPTIONS)
       ctx.cookies.set('auth.state', null, COOKIE_DEFAULT_OPTIONS)
       ctx.cookies.set('auth.codeVerifier', null, COOKIE_DEFAULT_OPTIONS)
       ctx.cookies.set('auth.csrfToken', null, COOKIE_DEFAULT_OPTIONS)
       ctx.redirect(AUTH_SIGNED_OUT_URL)
     } catch (e) {
-      ctx.redirect(`${AUTH_ERROR_URL}?error=${encodeURIComponent(e?.toString())}`)
+      logger.warn({ err: e }, 'Signout CSRF validation failed')
+      ctx.redirect(`${AUTH_ERROR_URL}?error=signout_failed`)
     }
   })
 }
