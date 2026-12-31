@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security (1.4.1)
+- Added `SECURITY.md` and `.github/dependabot.yml` (npm, docker, github-actions).
+- Hardened production `Dockerfile` (`apt-get upgrade -y` and stripped unused global `npm`/`corepack`/`yarn` binaries from the runtime stage to eliminate bundled `node-tar`/`glob`/`minimatch` Trivy CVEs).
+- Configured `ignore-unfixed: true` on Trivy image scans in `.github/workflows/docker-build-deploy.yml`.
+
 ### Changed (1.4.0) — Node.js 26 Modernization & Cleanup
 - Replaced `dotenv` with native Node.js 26 `process.loadEnvFile()` in `lib/consts.js`.
 - Modernized `scripts/optimize.js` to run non-blocking `wal_checkpoint(TRUNCATE)` + `PRAGMA optimize` + `ANALYZE` instead of full blocking `VACUUM`.
