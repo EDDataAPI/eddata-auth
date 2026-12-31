@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed (1.5.2)
+- Returned `200 { authenticated: false, preferences: null }` from `GET /auth/preferences` for unauthenticated guests instead of `401 Unauthorized`, eliminating console network errors on guest page loads (`PUT /auth/preferences` still strictly requires authentication).
+
 ### Fixed (1.5.1)
 - Handled Frontier Companion API HTTP `418 I'm a teapot` (weekly Thursday server maintenance) cleanly in `router/auth.js` by redirecting to `/auth/error?code=maintenance` instead of throwing an unhandled callback error.
 

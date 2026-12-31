@@ -105,8 +105,7 @@ module.exports = (router) => {
       }
     } catch (e) {
       if (isUnauthorizedError(e)) {
-        ctx.status = 401
-        ctx.body = { error: 'Unauthorized' }
+        ctx.body = { authenticated: false, preferences: null, updatedAt: null }
         return
       }
       logger.error({ err: e }, 'Error reading user preferences')
