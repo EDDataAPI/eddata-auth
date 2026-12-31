@@ -82,6 +82,11 @@ module.exports = (router) => {
         { headers: { Authorization: `Bearer ${accessToken}` } }
       )
 
+      if (frontierApiResponse.status === 418) {
+        ctx.redirect(`${AUTH_ERROR_URL}?code=maintenance`)
+        return
+      }
+
       if (!frontierApiResponse.ok) {
         throw new Error(`Frontier profile request failed: ${frontierApiResponse.statusText}`)
       }
