@@ -29,7 +29,7 @@
   },
   "homepage": "https://github.com/EDDataAPI/eddata-auth#readme",
   "dependencies": {
-    "@koa/router": "^15.7.2",
+    "@koa/router": "^16.1.0",
     "@prometheus-io/client": "^0.16.1",
     "better-sqlite3": "^13.2.0",
     "byte-size": "^9.0.2",

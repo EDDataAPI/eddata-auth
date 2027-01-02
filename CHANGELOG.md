@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- Updated `@koa/router` to `^16.1.0` and refreshed transitive dependencies in `package-lock.json` (`npm audit` = 0 vulnerabilities).
+
 ### Security & Fixed (1.6.0) — Deep Audit OAuth, Cookie & Session Hardening
 - **CRITICAL Signed Cookie Verification (`router/auth.js`, `lib/jwt.js`):** Passed `{ signed: true }` to all `ctx.cookies.get()` calls (`auth.state`, `auth.codeVerifier`, `auth.csrfToken`, `auth.jwt`) so Koa actually verifies KeyGrip HMAC signatures.
 - **CRITICAL OAuth State & CSRF Bypass Fix (`router/auth.js`):** Replaced raw `!==` checks with non-empty `crypto.timingSafeEqual` comparison (preventing `undefined === undefined` bypasses), added 10-minute TTL on `auth.state`/`auth.codeVerifier`, cleared both cookies in `finally` to prevent replay, used `URLSearchParams` for Frontier redirects, and stopped leaking raw error details in redirect query params.
